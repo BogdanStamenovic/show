@@ -241,17 +241,18 @@ def image_to_jpeg(src: Path, dest: Path) -> Path:
     return dest
 
 
-def image_to_video(src: Path, dest: Path, seconds: int = 3600) -> Path:
+def image_to_video(src: Path, dest: Path, seconds: int = 600) -> Path:
     """An image as a still H.264 MP4, for receivers whose /photo does not work.
 
-    1 fps with one keyframe a minute keeps an hour of still picture under a few MB.
+    1 fps keeps ten minutes of still picture tiny and quick to encode; on the HY350 it
+    shows after a few seconds of buffering (the AirPlay photo is instant).
     """
     proc = subprocess.run(
         [need("ffmpeg"), "-v", "error", "-y", "-loop", "1", "-framerate", "1", "-i", str(src),
          "-t", str(seconds),
          "-vf", ("scale=1920:1080:force_original_aspect_ratio=decrease,"
                  "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,format=yuv420p"),
-         "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-g", "60",
+         "-c:v", "libx264", "-preset", "ultrafast", "-tune", "stillimage", "-g", "10",
          "-r", "1", "-movflags", "+faststart", str(dest)],
         capture_output=True, text=True, timeout=300, check=False)
     if proc.returncode != 0:

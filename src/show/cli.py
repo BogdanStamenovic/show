@@ -36,7 +36,19 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-q", "--quiet", action="store_true", help="suppress non-error output")
     parser.add_argument("-t", "--target", metavar="IP|NAME",
                         help="receiver to use (default: $SHOW_TARGET, the last one seen, mDNS)")
+    # The same flags are accepted after the subcommand too (`show video X -q`);
+    # SUPPRESS keeps a value given before the subcommand from being reset.
+    common = _ArgumentParser(add_help=False)
+    common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS)
+    common.add_argument("-q", "--quiet", action="store_true", default=argparse.SUPPRESS)
+    common.add_argument("-t", "--target", metavar="IP|NAME", default=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="cmd", metavar="COMMAND", parser_class=_ArgumentParser)
+    _add = sub.add_parser
+
+    def add_parser(name: str, **kw: object) -> argparse.ArgumentParser:
+        return _add(name, parents=[common], **kw)  # type: ignore[arg-type]
+
+    sub.add_parser = add_parser  # type: ignore[method-assign]
 
     def cast(name: str, help_: str, arg: str | None, arg_help: str = "") -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=help_, description=help_)
