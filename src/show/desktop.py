@@ -355,15 +355,24 @@ def pipeline_description(node_id: int, fd: int, *, virtual: bool, size: tuple[in
     openh264enc rather than x264enc: gstreamer here has no x264 plugin.
     """
     caps = (f",width={size[0] or 1920},height={size[1] or 1080}" if virtual else "")
-    crop_el = ""
+    fit = f"videoscale ! video/x-raw,width={OUT_W},height={OUT_H} ! "
     if crop is not None:
         x, y, w, h = crop
         sw, sh = size if size[0] else (1920, 1080)
-        crop_el = (f"videocrop left={max(0, x)} top={max(0, y)} "
-                   f"right={max(0, sw - x - w)} bottom={max(0, sh - y - h)} ! ")
+        x, y = max(0, x), max(0, y)
+        w, h = min(w, sw - x), min(h, sh - y)
+        # Letterbox by hand: videoscale add-borders stretched a 732x528 window to
+        # 16:9 on the wall (2026-12-05), PipeWire caps carry no usable PAR.
+        scale = min(OUT_W / w, OUT_H / h)
+        fw, fh = (round(w * scale) // 2 * 2), (round(h * scale) // 2 * 2)
+        px, py = (OUT_W - fw) // 2, (OUT_H - fh) // 2
+        fit = (f"videocrop left={x} top={y} right={sw - x - w} bottom={sh - y - h} ! "
+               f"videoscale ! video/x-raw,width={fw},height={fh} ! "
+               f"videobox left={-px} right={-(OUT_W - fw - px)} top={-py} "
+               f"bottom={-(OUT_H - fh - py)} fill=black ! ")
     video = (f"pipewiresrc path={node_id} always-copy=true do-timestamp=true keepalive-time=100 ! "
              f"video/x-raw{caps} ! videorate ! video/x-raw,framerate={fps}/1 ! videoconvert ! "
-             f"{crop_el}videoscale add-borders=true ! "
+             f"{fit}videoconvert ! "
              f"video/x-raw,format=I420,width={OUT_W},height={OUT_H},pixel-aspect-ratio=1/1 ! "
              f"openh264enc complexity=low gop-size={fps} bitrate={4000000 * fps // 25} "
              "rate-control=bitrate ! "
