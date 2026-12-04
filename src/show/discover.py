@@ -79,6 +79,57 @@ def mdns(timeout: float = 3.0) -> list[Target]:
     return sorted(found.values(), key=lambda t: t.name)
 
 
+def ssdp(timeout: float = 3.0) -> list[Target]:
+    """UPnP devices that also answer AirPlay on :7000.
+
+    The HY350 never advertises AirPlay over mDNS, but its DLNA side answers SSDP,
+    which is how it was first found.
+    """
+    import re
+    import urllib.request
+    msg = (b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\n"
+           b"MX: 2\r\nST: ssdp:all\r\n\r\n")
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.settimeout(0.5)
+    hosts: dict[str, str] = {}
+    try:
+        s.sendto(msg, ("239.255.255.250", 1900))
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            try:
+                data, addr = s.recvfrom(65536)
+            except TimeoutError:
+                continue
+            m = re.search(rb"(?im)^location:\s*(\S+)", data)
+            hosts.setdefault(addr[0], m.group(1).decode() if m else "")
+    except OSError:
+        return []
+    finally:
+        s.close()
+    out = []
+    for host, loc in hosts.items():
+        info = airplay.probe(host)
+        if info is None:
+            continue
+        name = host
+        try:
+            with urllib.request.urlopen(loc, timeout=2) as r:
+                m2 = re.search(rb"<friendlyName>([^<]+)", r.read(65536))
+                if m2:
+                    name = m2.group(1).decode(errors="ignore").strip()
+        except (OSError, ValueError):
+            pass
+        out.append(Target(name, host, airplay.DEFAULT_PORT, str(info.get("model", "")), "ssdp"))
+    return out
+
+
+def scan(timeout: float = 3.0) -> list[Target]:
+    found = {t.host: t for t in ssdp(timeout)}
+    for t in mdns(timeout):
+        found[t.host] = t
+    return sorted(found.values(), key=lambda t: t.name)
+
+
 def _is_address(spec: str) -> bool:
     try:
         ipaddress.ip_address(spec.split(":")[0])
@@ -109,16 +160,33 @@ def resolve(spec: str | None = None, timeout: float = 3.0) -> Target:
     for t in cached():
         if matches(t) and airplay.probe(t.host, t.port) is not None:
             return t
-    live = mdns(timeout)
+    live = scan(timeout)
     if live:
         remember(live)
     for t in live:
         if matches(t):
             return t
     from . import ShowError
+    for t in cached():
+        if matches(t) and _refuses(t.host, t.port):
+            raise ShowError(f"{t.name} ({t.host}) is on, but nothing listens on AirPlay port "
+                            f"{t.port}: its receiver is not running. On the HY350, open the cast "
+                            "app's AirPlay screen; if it is already open, switch tabs and back "
+                            "or power-cycle the projector")
     what = f"named {spec!r} " if spec else ""
     raise ShowError(f"no AirPlay receiver {what}found (is the projector on?); "
                     "pass --target IP if mDNS cannot see it")
+
+
+def _refuses(host: str, port: int) -> bool:
+    """True when the host is up but actively refuses the port (RST, not silence)."""
+    try:
+        socket.create_connection((host, port), timeout=1.5).close()
+        return False
+    except ConnectionRefusedError:
+        return True
+    except OSError:
+        return False
 
 
 def local_ip_for(host: str) -> str:

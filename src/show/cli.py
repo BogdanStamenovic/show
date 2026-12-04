@@ -132,7 +132,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(_status_text(s) if s else "idle: nothing has been shown yet")
             return 0
         if args.cmd == "targets":
-            found = discover.mdns(args.timeout)
+            found = discover.scan(args.timeout)
             if found:
                 discover.remember(found)
             known = {t.host for t in found}
@@ -141,8 +141,13 @@ def main(argv: Sequence[str] | None = None) -> int:
                 from dataclasses import asdict
                 print(json.dumps([asdict(t) for t in rows], indent=2))
             else:
+                from .airplay import probe
                 for t in rows:
-                    print(f"{t.name}\t{t.host}:{t.port}\t{t.model}\t{t.source}")
+                    state = t.source
+                    if t.source == "cache":
+                        up = probe(t.host, t.port) is not None
+                        state = "last seen, " + ("answering" if up else "NOT answering")
+                    print(f"{t.name}\t{t.host}:{t.port}\t{t.model}\t{state}")
                 if not rows:
                     log("no AirPlay receivers found")
             return 0 if rows else 1
