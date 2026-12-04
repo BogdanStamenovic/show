@@ -30,12 +30,17 @@ The runner:
 | `image` | `PUT /photo` with a JPEG scaled to fit 1920×1080. With `--as-video`, or when `/photo` is refused: a still H.264 MP4. |
 | `video` | An MP4 with H.264 (8-bit 4:2:0, ≤1080p) and AAC or no audio is served as is. Anything else is transcoded to H.264/AAC HLS while it plays (NVENC when it works, otherwise libx264). |
 | `youtube` | yt-dlp resolves the stream URLs (≤1080p, prefers avc1+m4a), and ffmpeg reads them directly into the same transcode. Nothing is downloaded first. |
-| `screen` | Mutter ScreenCast → PipeWire → GStreamer openh264 (1280×720, 25 fps) + AAC → MPEG-TS → ffmpeg → live HLS, 1 s segments. |
+| `screen` | Mutter ScreenCast → PipeWire → GStreamer openh264 (1280×720, 50 fps) + AAC → MPEG-TS → ffmpeg → live HLS, 1 s segments. |
 | `window` | Same as `screen`, cropped to the window's box and letterboxed to 16:9. |
 | `url` | Chrome in kiosk mode on show's own use-computer virtual desktop (`show`), captured like `screen`. |
 
 Some choices that look odd:
 
+- **Live modes run at 50 fps.** The HY350's panel refreshes at 50 Hz. In a wall test
+  (2026-12-05), 30 fps stuttered most, 60 fps had frequent tiny stutters, 25 fps had
+  none, and 50 fps looked clearly better than 25. 50 fps costs about 58% of one CPU
+  core; `--fps 25` halves that. Video files keep their own frame rate, so a 30 or 60 fps
+  file shows the same stutter the panel imposes.
 - **The transcode playlist is written before the transcode starts.** ffmpeg forces a
   keyframe every 4 s, so its segments match the precomputed VOD playlist exactly (a test
   checks this). A growing EVENT playlist looks live to the player, which may start at
@@ -101,7 +106,8 @@ show [-t IP|NAME] [-v] [-q] COMMAND ...
 | `targets [--json]` | AirPlay receivers on the network (mDNS + cache) |
 | `desktops` | desktops that `screen`/`window` can use |
 
-`window`, `screen` and `url` also take `--audio auto|none|SOURCE` and `--no-cursor`.
+`window`, `screen` and `url` also take `--audio auto|none|SOURCE`, `--no-cursor` and
+`--fps 25|50`. `-v`, `-q` and `-t` work before or after the command.
 
 Exit codes: `0` success, `1` the cast or command failed, `2` usage error. stdout
 carries only `status`/`targets`/`desktops` output; progress and errors go to stderr.
@@ -121,6 +127,22 @@ show stop
 
 ## Measured
 
+### On the HY350 (2026-12-05, Bogdan watching)
+
+| Test | Result |
+|---|---|
+| H.264 MP4, served as is | seen and heard |
+| VP9/Opus WebM, transcoded | seen and heard |
+| picture as AirPlay photo | shown in full, instantly |
+| picture as still video (`--as-video`) | shown, after a few seconds of buffering |
+| YouTube ("Me at the zoo", 19 s) | played to the end; 3.3 s to start |
+| web page with sound | seen; its sound reached the projector |
+| one window | only the window, letterboxed |
+| whole desktop | seen |
+| 24 / 25 / 30 / 50 / 60 fps ladder | 25 and 50 smooth; 30 and 60 stutter (50 Hz panel) |
+
+### Start-up time
+
 Time until `show` returns with the picture up. On the fake receiver
 (`tests/fake_receiver.py`, which plays the stream with ffmpeg in real time) on
 archserver, 2026-12-05:
@@ -138,13 +160,17 @@ AirPlay mirroring would be faster but is a different, encrypted protocol.
 
 ## Limitations
 
-- **The receiver has to be running.** On the HY350 the AirPlay service on port 7000
-  only exists while its cast app is up. When it is not, `show` says no receiver was
-  found; `show` cannot start it.
+- **The receiver has to be running, and its port is not fixed.** The HY350's AirPlay
+  service lives in its cast app. One evening it listened on 7000 without advertising
+  itself; after a power cycle it listened on 32017 and advertised over mDNS; once it was
+  down entirely although the app said "Activated" (a power cycle fixed that). `show`
+  finds the port through mDNS or SSDP. If the last-seen projector is up but refuses its
+  port, `show` says so and suggests switching tabs in the cast app or power-cycling;
+  it cannot restart the receiver itself.
 - **Classic AirPlay only** (`/play`, `/photo`). No AirPlay 2, no screen-mirroring
   protocol, no Chromecast, no DLNA. The HY350's DLNA renderer accepts a URL but never
   plays it.
-- **Live modes are 1280×720 at 25 fps** and lag a few seconds.
+- **Live modes are 1280×720** (50 fps) and lag a few seconds.
 - **`window` shows whatever is on top inside the window's box.** If another window
   covers it, the wall shows the cover (`show` warns about this). `--raise` brings it
   forward via use-computer's `open-app`, which moves focus on that desktop. The crop is

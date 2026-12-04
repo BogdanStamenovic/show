@@ -33,14 +33,16 @@ seen, then mDNS. `-v` prints progress while it starts.
 - `show screen` / `show window` only watch a desktop; they send no input. `--raise`
   on `show window` does move focus on that desktop: don't use it on another agent's
   desktop without a reason.
-- Live desktops lag by about 3-5 s (HLS). Fine for showing, bad for anything interactive.
+- Live desktops lag by about 3-5 s (HLS), at 50 fps (the panel is 50 Hz: 30/60 fps
+  stutter). Fine for showing, bad for anything interactive.
 - Exit codes: 0 up, 1 failed (message on stderr), 2 usage error.
 
 ## When it fails
 
-- `no AirPlay receiver found`: the projector is off, or its cast app is not open.
-  Port 7000 on 192.168.1.106 (last known) must be open. Ask him to open the
-  projector's mirroring/cast app.
+- `no AirPlay receiver found` / `... is on, but nothing listens`: the projector is
+  off, or its cast app's AirPlay receiver is not running. Its port changes (7000 one
+  day, 32017 after a restart); `show targets` finds it. Ask him to open the cast app's
+  AirPlay screen, switch tabs and back, or power-cycle the projector.
 - `the real desktop is not running`: archserver boots headless; name a virtual
   desktop (`show desktops`) or use `show url`.
 - Logs: `~/.local/state/show/session.log`.
