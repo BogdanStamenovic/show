@@ -27,7 +27,10 @@ from typing import Any
 SC = "org.gnome.Mutter.ScreenCast"
 REAL_BUS = f"unix:path=/run/user/{os.getuid()}/bus"
 SHOW_DESKTOP = "show"
-OUT_W, OUT_H, FPS = 1280, 720, 25
+# Frame rate must divide 50: the HY350 panel runs at 50 Hz. Measured on the wall
+# 2026-12-05: 30 fps stutters most, 60 has frequent tiny stutters, 25 none, 50
+# "clearly better" than 25. 50 fps costs ~58% of one core (openh264), 25 ~30%.
+OUT_W, OUT_H, FPS = 1280, 720, 50
 
 
 class DesktopError(Exception):
@@ -345,7 +348,8 @@ class ScreenCast:
 
 
 def pipeline_description(node_id: int, fd: int, *, virtual: bool, size: tuple[int, int],
-                         crop: tuple[int, int, int, int] | None, audio_device: str) -> str:
+                         crop: tuple[int, int, int, int] | None, audio_device: str,
+                         fps: int = FPS) -> str:
     """GStreamer: PipeWire frames -> openh264 (+ AAC from a pulse monitor) -> MPEG-TS on fd.
 
     openh264enc rather than x264enc: gstreamer here has no x264 plugin.
@@ -358,10 +362,11 @@ def pipeline_description(node_id: int, fd: int, *, virtual: bool, size: tuple[in
         crop_el = (f"videocrop left={max(0, x)} top={max(0, y)} "
                    f"right={max(0, sw - x - w)} bottom={max(0, sh - y - h)} ! ")
     video = (f"pipewiresrc path={node_id} always-copy=true do-timestamp=true keepalive-time=100 ! "
-             f"video/x-raw{caps} ! videorate ! video/x-raw,framerate={FPS}/1 ! videoconvert ! "
+             f"video/x-raw{caps} ! videorate ! video/x-raw,framerate={fps}/1 ! videoconvert ! "
              f"{crop_el}videoscale add-borders=true ! "
              f"video/x-raw,format=I420,width={OUT_W},height={OUT_H},pixel-aspect-ratio=1/1 ! "
-             f"openh264enc complexity=low gop-size={FPS} bitrate=4000000 rate-control=bitrate ! "
+             f"openh264enc complexity=low gop-size={fps} bitrate={4000000 * fps // 25} "
+             "rate-control=bitrate ! "
              "h264parse config-interval=-1 ! queue max-size-time=2000000000 ! mux. ")
     if audio_device:
         audio = (f"pulsesrc device={audio_device} do-timestamp=true provide-clock=false ! "

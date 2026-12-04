@@ -77,6 +77,8 @@ def _build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--audio", default="auto", metavar="SOURCE",
                         help="auto (default), none, or a PulseAudio source name")
         sp.add_argument("--no-cursor", action="store_true", help="hide the mouse pointer")
+        sp.add_argument("--fps", type=int, default=50, choices=(25, 50),
+                        help="capture frame rate (default 50; the HY350 panel runs at 50 Hz, so 30/60 stutter)")
 
     sub.add_parser("stop", help="take whatever is showing off the wall")
     st = sub.add_parser("status", help="what is on the wall")
@@ -174,7 +176,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                          as_video=getattr(args, "as_video", False),
                          start=getattr(args, "start", 0.0),
                          cursor=not getattr(args, "no_cursor", False),
-                         raise_window=getattr(args, "raise_window", False))
+                         raise_window=getattr(args, "raise_window", False),
+                         fps=getattr(args, "fps", 50))
         s = cast.start(spec, log if args.verbose else (lambda _m: None))
         tgt = s.get("target", {})
         log(f"showing {s.get('title') or spec.what or spec.mode} on {tgt.get('name')} "

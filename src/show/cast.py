@@ -45,6 +45,7 @@ class Spec:
     start: float = 0.0
     cursor: bool = True
     raise_window: bool = False
+    fps: int = 50
 
 
 @dataclass
@@ -380,7 +381,7 @@ class Runner:
         fd = self.producer.stdin.fileno()
         desc = desktop.pipeline_description(
             node, fd, virtual=self.cast.virtual, size=d.size, crop=crop,
-            audio_device="" if audio in ("", "none") else audio)
+            audio_device="" if audio in ("", "none") else audio, fps=self.spec.fps)
         self.pipeline = Gst.parse_launch(desc)
         self.pipeline.set_state(Gst.State.PLAYING)
         self.server.producer_alive = lambda: self.producer is not None and \
