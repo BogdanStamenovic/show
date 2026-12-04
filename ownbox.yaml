@@ -1,0 +1,16 @@
+schema: 1
+name: show
+description: Put a picture, a video, a YouTube link, a window, a screen or a web page on the projector (an AirPlay receiver).
+homepage: https://github.com/BogdanStamenovic/show
+tags: [cli, airplay, projector, cast, python]
+install:
+  platforms: [linux]
+  setup:
+    linux: [./ownbox.sh setup]
+  update:
+    linux: [./ownbox.sh update]
+  remove:
+    linux: [./ownbox.sh remove]
+command:
+  linux: .venv/bin/show
+skill: skills/show
