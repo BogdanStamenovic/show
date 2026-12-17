@@ -14,3 +14,7 @@ install:
 command:
   linux: .venv/bin/show
 skill: skills/show
+
+dependencies:
+  - python
+  - yt-dlp
